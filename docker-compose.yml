@@ -1,0 +1,42 @@
+# Diseño preliminar. Los datos crudos se guardan en el volumen ./data (montado en /app/data).
+# Solo "ingestor" e "ingestor-batch" son necesarios en la fase de ingesta.
+# PostGIS, Kafka y Grafana son candidatos para las fases siguientes (perfil "full").
+services:
+  ingestor:                   # ingesta continua (polling cada 5 min)
+    build: .
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+
+  ingestor-batch:             # ingesta batch: se lanza a demanda
+    build: .
+    command: ["python", "ingesta/ingesta_batch_microdatos.py", "--descargar"]
+    volumes:
+      - ./data:/app/data
+    profiles: ["batch"]
+
+  postgis:                    # candidato: almacén curado con soporte geoespacial
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_PASSWORD: cambiar_esto
+      POSTGRES_DB: trafico
+    ports: ["5432:5432"]
+    volumes: [pg_data:/var/lib/postgresql/data]
+    profiles: ["full"]
+
+  kafka:                      # candidato: bus de mensajes para el flujo streaming
+    image: apache/kafka:3.8.0
+    environment:
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"   # limita la memoria para el estudio de carga
+    ports: ["9092:9092"]
+    profiles: ["full"]
+    
+  grafana:                    # candidato: presentación (mapa de incidentes)
+    image: grafana/grafana:11.3.0
+    ports: ["3000:3000"]
+    volumes: [grafana_data:/var/lib/grafana]
+    profiles: ["full"]
+
+volumes:
+  pg_data:
+  grafana_data:
